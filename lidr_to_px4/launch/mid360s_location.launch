@@ -1,0 +1,47 @@
+<launch>
+  <!-- ==================== 可配置参数 ==================== -->
+  <arg name="ns" default="/" />
+  <arg name="fcu_url" default="/dev/ttyACM0:921600" />
+  <arg name="gcs_url" default="udp-b://@" />
+  <arg name="tgt_system" default="1" />
+  <arg name="tgt_component" default="1" />
+  <arg name="odom_topic" default="/Odometry" />
+  <arg name="frame_id" default="map" />
+  <!-- MAVROS vision_pose normally accepts ROS local-frame pose and converts to PX4 internally.
+       Use transform_mode:=flu_to_frd only if hand-push testing proves the axes are reversed. -->
+  <arg name="transform_mode" default="none" />
+  <arg name="publish_pose_cov" default="true" />
+  <arg name="publish_velocity" default="true" />
+  <arg name="warn_delay_sec" default="0.20" />
+
+  <!-- ==================== 1. 启动 MID360 雷达驱动 ==================== -->
+  <!-- livox_ros_driver2 发布 /livox/lidar 点云话题 -->
+  <include file="$(find livox_ros_driver2)/launch_ROS1/msg_MID360s.launch" />
+
+  <!-- ==================== 2. 启动 FAST-LIO 定位算法 ==================== -->
+  <!-- FAST-LIO 订阅雷达点云，发布 /Odometry 定位话题 -->
+  <include file="$(find fast_lio)/launch/mapping_mid360s.launch" />
+
+  <!-- ==================== 3. 启动 MAVROS（连接 PX4 飞控） ==================== -->
+  <group ns="$(arg ns)">
+    <include file="$(find mavros)/launch/node.launch">
+      <arg name="pluginlists_yaml" value="$(find mavros)/launch/px4_pluginlists.yaml" />
+      <arg name="config_yaml" value="$(find mavros)/launch/px4_config.yaml" />
+      <arg name="fcu_url" value="$(arg fcu_url)" />
+      <arg name="gcs_url" value="$(arg gcs_url)" />
+      <arg name="tgt_system" value="$(arg tgt_system)" />
+      <arg name="tgt_component" value="$(arg tgt_component)" />
+    </include>
+  </group>
+
+  <!-- ==================== 4. 启动坐标转换节点 ==================== -->
+  <!-- 订阅 /Odometry，坐标转换后发布到 /mavros/vision_pose/pose -->
+  <node pkg="lidr_to_px4" type="location_publisher" name="location_publisher" output="screen">
+    <param name="odom_topic" value="$(arg odom_topic)" />
+    <param name="frame_id" value="$(arg frame_id)" />
+    <param name="transform_mode" value="$(arg transform_mode)" />
+    <param name="publish_pose_cov" value="$(arg publish_pose_cov)" />
+    <param name="publish_velocity" value="$(arg publish_velocity)" />
+    <param name="warn_delay_sec" value="$(arg warn_delay_sec)" />
+  </node>
+</launch>
